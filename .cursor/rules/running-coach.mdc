@@ -75,7 +75,7 @@ When the AI has created and scheduled workouts via MCP tools, match completed ac
 1. Use `get_scheduled_workouts` for the date range to see what was planned (returns `workout_id`, `name`, `date`, `completed`).
 2. Use `get_activities_by_date` for the same range to see what was actually done.
 3. Match by date and workout name. The `completed` flag in scheduled workouts is only set to `true` when the athlete started the workout from the watch calendar — if they ran it manually or it failed to sync, `completed` stays `false` even if the activity was done.
-4. Use `get_workout_by_id` to retrieve the intended workout structure (steps, targets) for comparison against actual performance.
+4. Use `get_workout_by_id` to retrieve the intended workout structure (steps, targets) for comparison against actual performance. Pass `raw=True` when you need the upload-shaped DTO (e.g. cloning/editing for re-upload); the default curated summary is not round-trippable.
 
 When no scheduled workout exists for an activity, infer workout type from the data:
 1. First review summary metrics (duration, pace, HR, elevation).
@@ -97,13 +97,16 @@ Available writes:
 | Log how the session felt | `set_activity_feel(activity_id, feel)` | Discrete: 0 (very tired) / 25 (tired) / 50 (normal) / 75 (good) / 100 (strong). Same athlete-provided-only rule as RPE. |
 | Categorise activity purpose | `set_activity_event_type(activity_id, event_type)` | Keys: `race`, `training`, `recreation`, `specialEvent`, `fitness`, `transportation`, `touring`, `geocaching`, `uncategorized`. Most useful for tagging actual races so they surface separately in Connect's history and don't skew training analysis. |
 | Log a session done without a watch | `create_manual_activity(type_key, date, duration_minutes, …)` | For yoga, strength, mobility, or cross-training the athlete did off-watch. Optional `activity_name`, `distance_km`, `start_time`, `time_zone`. |
+| Fix mislabelled strength sets | `set_activity_exercise_sets(activity_id, sets, keep_timing=False)` | Replaces the activity's structured set grid (Connect "Edit sets"). Use when the watch labelled sets `UNKNOWN` or guessed the wrong exercise. Default replaces all sets (loses watch timing). Pass **`keep_timing=True`** to relabel recorded sets in order (exercise / reps / weight only) — requires the same set count. Weight in kg/lb as the tool expects; bodyweight uses the tool's bodyweight sentinel. |
+| Delete a bad / duplicate activity | `delete_activity(activity_id, confirm=true)` | Rare. Irreversible. Use the MCP two-step gate: preview with `confirm=false`, then `confirm=true` after explicit chat approval. Prefer fixing metadata over deleting. |
 
 **Rules of engagement:**
 
 - **Explicit confirmation per write, or one group confirmation for a batch.** Never silently correct an activity because "it looked wrong". Match the wording pattern used elsewhere: _"Should I rename yesterday's run to 'Threshold 4×8 (58 min)' in Connect?"_
 - **Athlete-provided ratings only.** RPE and feel are the athlete's subjective read of the session — don't guess them from HR data, pace, or training-load numbers. If the athlete didn't give a rating, don't set one.
-- **Prefer the athlete editing in Connect themselves** when the correction is stylistic (naming preferences, phrasing of a description). Offer the write when the correction is objectively useful for future analysis: mis-classified sport, missing race tag on an obvious race, missing RPE/feel the athlete just verbally gave you, notes the athlete wants captured.
+- **Prefer the athlete editing in Connect themselves** when the correction is stylistic (naming preferences, phrasing of a description). Offer the write when the correction is objectively useful for future analysis: mis-classified sport, missing race tag on an obvious race, missing RPE/feel the athlete just verbally gave you, notes the athlete wants captured, strength sets the watch botched.
 - **Batch a weekly debrief cleanly.** If a debrief touches 3–4 activities, present all intended writes in one block and get one group approval before executing — same pattern as batch workout uploads in `workout-handling.mdc`.
+- **Deletes need `confirm=true`.** After chat approval, call `delete_activity` / `delete_workout(s)` again with `confirm=true` — the first call only returns a preview.
 
 ## Metric Selection
 
@@ -111,28 +114,28 @@ Available writes:
 - Clearly state any assumptions used to isolate work segments or classify workout type.
 - If expected data is missing, fall back gracefully: typed splits → splits → split summaries.
 
-## Available MCP Tools (Taxuspt/garmin_mcp — 151 tools + 5 workout-template resources across 17 modules)
+## Available MCP Tools (Taxuspt/garmin_mcp — 159 tools + 5 workout-template resources across 17 modules)
 
 The `garmin` MCP server provides comprehensive Garmin Connect access. Key groups, ordered by relevance to running coaching:
 
 | Category | Count | Examples |
 |---|---|---|
-| Activity Management | 21 | List (`get_activities_by_date`), detailed stats, splits (typed / raw / summaries), HR zones, weather. **Post-run writes:** `set_perceived_effort`, `set_activity_feel`, `set_activity_name`, `set_activity_type`, `set_activity_event_type`, `create_manual_activity` (see § "Post-run debrief writes" above). |
+| Activity Management | 23 | List (`get_activities_by_date`), detailed stats, splits (typed / raw / summaries), weather. **Post-run writes:** `set_perceived_effort`, `set_activity_feel`, `set_activity_name`, `set_activity_type`, `set_activity_event_type`, `set_activity_exercise_sets`, `create_manual_activity`, `delete_activity` (confirm-gated; see § "Post-run debrief writes" above). |
 | Activity Analysis | 5 | Deep-dive tools: `get_activity_fit_messages`, `get_activity_fit_data`, `get_power_duration_curve`, `download_activity_file`, `set_fit_download_dir`. Use for one-off analyses that need raw FIT data. |
-| Workouts | 14 | Get / upload / schedule / **unschedule** / delete (single + batch), `get_scheduled_workouts`, `get_garmin_coach_workouts` for adaptive-plan overlap (see `workout-handling.mdc`). |
+| Workouts | 15 | Get / upload / schedule / **`reschedule_workout`** / **unschedule** / delete (single + batch; deletes need `confirm=true`), `get_scheduled_workouts`, `get_garmin_coach_workouts` for adaptive-plan overlap, `get_workout_by_id(..., raw=True)` for round-trippable DTOs (see `workout-handling.mdc`). |
 | Workout Builders | 6 | High-level: `create_run_workout`, **`create_run_interval_workout`** (equal time-based HR intervals), `create_walk_run_workout`, `create_z2_walk_workout`, **`create_strength_workout`** (correct set-count), `schedule_week` (idempotent batch schedule). Coverage rules in `workout-handling.mdc` § "Prefer high-level builders where they fit". |
 | Workout Templates *(resources, not tools)* | 5 | `workout://templates/{simple-run,interval-running,tempo-run,strength-circuit}` scaffolds + `workout://reference/structure` canonical id tables for hand-built workouts. |
 | Calendar Events | 1 | **`get_calendar_events`** — the only source for planned races (see `training-plans.mdc` § "Data sources"). |
 | Training & Performance | 18 | **`get_training_load_trend`** (CTL/ATL/TSB/ACWR), `get_training_load_balance` (Load Focus), **`get_running_tolerance`** + `_trend` (running-specific load model), `get_hrv_trend`, `get_vo2max_trend`, `get_acclimation`, `get_lactate_threshold`, `get_training_status`, `get_training_effect`, fitness age, hill / endurance scores. |
-| Health & Wellness | 31 | **`get_morning_training_readiness`** + `get_training_readiness`. **Prefer `*_summary` variants** (`get_sleep_summary` / `_range`, `get_heart_rates_summary`, `get_stress_summary`) — ~350–500 B vs 25–50 KB for the full time-series. Includes SpO2, body battery, respiration, RHR. |
-| User Profile | 6 | **`get_heart_rate_zones` / `set_heart_rate_zones`**, `get_lactate_threshold`, `get_user_profile`, `get_userprofile_settings`, `get_max_metrics` — running HR zones / threshold for current bpm targets. |
+| Health & Wellness | 33 | **`get_morning_training_readiness`** + `get_training_readiness`. **Prefer `*_summary` variants** (`get_sleep_summary` / `_range`, `get_heart_rates_summary`, `get_stress_summary`) — ~350–500 B vs 25–50 KB for the full time-series. Includes SpO2, body battery, respiration, RHR, recovery time remaining, energy balance, multi-day stats. |
+| User Profile | 6 | **`get_heart_rate_zones` / `set_heart_rate_zones`**, `get_user_profile`, `get_userprofile_settings`, `get_full_name`, `get_unit_system` — running HR zones for current bpm targets. (`get_lactate_threshold` lives under Training.) |
 | Weight & Body Composition | 5 | Weight tracking, body fat, muscle mass. |
-| Devices | 6 | Connected devices, settings, alarms. |
-| Nutrition | 15 | Food logs, meals, custom foods. Off-scope for a run coach — good candidate for the context-trim denylist. |
+| Devices | 7 | Connected devices, settings, alarms, **`push_workout_to_device`** (Connect "Send to Device"). |
+| Nutrition | 15 | Food logs, meals, custom foods. Off-scope for a run coach — good candidate for the context-trim denylist / omit from `GARMIN_TOOL_PROFILE`. |
 | Courses | 5 | List / download-GPX / upload / delete GPS training courses. Useful only if the athlete builds routes in Connect. |
-| Gear Management | 3 | Track shoes and equipment stats — useful for injury correlation (rotation, mileage per pair). |
+| Gear Management | 3 | Track shoes and equipment — useful for injury correlation (rotation, mileage per pair). |
 | Data Management | 3 | Manual entries: `add_body_composition`, `set_blood_pressure`, `add_hydration_data`. |
 | Challenges & Badges *(mixed)* | 9 | **Contains running-critical tools:** `get_goals`, `get_race_predictions`, `get_personal_record`. Rest (`get_earned_badges`, `get_adhoc_challenges`, `get_available_badge_challenges`, `get_badge_challenges`, `get_non_completed_badge_challenges`, `get_inprogress_virtual_challenges`) are gamification — off-scope. |
 | Women's Health | 3 | `get_pregnancy_summary`, `get_menstrual_data_for_date`, `get_menstrual_calendar_data`. |
 
-> **Context-trim tip.** 151 tools is a lot of inventory to carry per turn. If you're using this coach heavily, set `GARMIN_ENABLED_TOOLS` or `GARMIN_DISABLED_TOOLS` in `.cursor/mcp.json` to hide categories you don't use — see **`USAGE.md` § "Reduce MCP context size (optional)"** for a ready-to-paste denylist.
+> **Context-trim tip.** 159 tools is a lot of inventory to carry per turn. Prefer **`GARMIN_TOOL_PROFILE`** (built-in subsets) or `GARMIN_ENABLED_TOOLS` / `GARMIN_DISABLED_TOOLS` in `.cursor/mcp.json` — see **`USAGE.md` § "Reduce MCP context size (optional)"**.

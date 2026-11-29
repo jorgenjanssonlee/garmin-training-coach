@@ -29,18 +29,19 @@ See **README → [Garmin MCP: upstream updates & authentication](README.md)** (s
 
 ## Reduce MCP context size (optional)
 
-The Garmin MCP registers **151 tools** by default. Every one of those adds to the tool inventory the AI has to carry in context each turn, even when it never calls them. If you don't use Garmin's nutrition logging, gamification badges, or women's-health features, you can shrink the surface to just what this coach actually touches.
+The Garmin MCP registers **159 tools** by default. Every one of those adds to the tool inventory the AI has to carry in context each turn, even when it never calls them. If you don't use Garmin's nutrition logging, gamification badges, or women's-health features, you can shrink the surface to just what this coach actually touches.
 
-Two env vars in the `garmin` MCP block of `.cursor/mcp.json` control it:
+Three env vars in the `garmin` MCP block of `.cursor/mcp.json` control it:
 
-- **`GARMIN_ENABLED_TOOLS`** — comma-separated **allowlist**. If set, only these tools are registered.
-- **`GARMIN_DISABLED_TOOLS`** — comma-separated **denylist**. Ignored if an allowlist is set.
+- **`GARMIN_TOOL_PROFILE`** — comma-separated **built-in subsets** (`minimal`, `health`, `activities`, `workouts`, `training`, `nutrition`, or `all`). Several names are unioned. Applied first.
+- **`GARMIN_ENABLED_TOOLS`** — comma-separated **allowlist**. With a profile set, these names are **added** to the profile. Without a profile, only these tools are registered (legacy allowlist behaviour).
+- **`GARMIN_DISABLED_TOOLS`** — comma-separated **denylist**. Removes tools from the result after the profile / allowlist step.
 
-Tool names are case-insensitive. Names that match no tool are skipped with a warning on the MCP server's stderr — that makes typos easy to spot.
+Tool and profile names are case-insensitive. Unknown **profile** names stop the server at startup (with the list of known profiles). Unknown **tool** names in the allow/deny lists are skipped with a warning on stderr — that makes typos easy to spot.
 
-### Recommended: denylist the tools you don't use
+### Recommended: tool profiles (+ a short add/deny list)
 
-Simplest starting point — turn off the ~27 tools a running coach doesn't need. Add an `env` block to `.cursor/mcp.json`:
+Simplest running-coach starting point — load the built-in areas this coach uses, then add tools the upstream `workouts` profile still omits and strip gamification / women's-health extras that ride along in `training` / `health`:
 
 ```json
 {
@@ -53,29 +54,36 @@ Simplest starting point — turn off the ~27 tools a running coach doesn't need.
         "garmin-mcp"
       ],
       "env": {
-        "GARMIN_DISABLED_TOOLS": "get_nutrition_daily_food_log,get_nutrition_summary_between_dates,get_nutrition_daily_meals,get_nutrition_daily_settings,set_nutrition_daily_settings,search_foods,get_custom_foods,get_custom_food_serving_units,create_custom_food,update_custom_food,delete_custom_food,log_custom_food,log_food,delete_food_log,upsert_and_log,get_earned_badges,get_adhoc_challenges,get_available_badge_challenges,get_badge_challenges,get_non_completed_badge_challenges,get_inprogress_virtual_challenges,get_pregnancy_summary,get_menstrual_data_for_date,get_menstrual_calendar_data,add_body_composition,set_blood_pressure,add_hydration_data"
+        "GARMIN_TOOL_PROFILE": "workouts,training,activities,health",
+        "GARMIN_ENABLED_TOOLS": "reschedule_workout,push_workout_to_device,set_heart_rate_zones",
+        "GARMIN_DISABLED_TOOLS": "get_earned_badges,get_adhoc_challenges,get_available_badge_challenges,get_badge_challenges,get_non_completed_badge_challenges,get_inprogress_virtual_challenges,get_pregnancy_summary,get_menstrual_data_for_date,get_menstrual_calendar_data,add_body_composition,set_blood_pressure,add_hydration_data,add_weigh_in,add_weigh_in_with_timestamps,delete_weigh_ins,delete_course,upload_course,download_course_gpx,get_courses,get_course_details,download_activity_file,get_activity_fit_data,get_activity_fit_messages,set_fit_download_dir"
       }
     }
   }
 }
 ```
 
-That removes:
+That keeps calendar / builders / readiness / load / activities / zones, adds **`reschedule_workout`**, **`push_workout_to_device`**, and **`set_heart_rate_zones`** (not yet in the built-in profiles), and drops badges, women's health, manual body/weight writes, courses, and FIT-download tools most runners never need. Keep `get_goals` / `get_race_predictions` / `get_personal_record` — they live in the training profile and are coaching-critical. Adjust the deny list if you use courses, FIT analysis, or weigh-ins.
 
-- **All 15 nutrition tools** — food logs, meals, custom foods.
-- **6 gamification tools** — earned badges, adhoc / badge / virtual challenges. `get_goals`, `get_race_predictions`, and `get_personal_record` live in the same upstream module but are **kept** — they're running-coaching-critical.
-- **3 women's health tools** — pregnancy and menstrual data (remove from the list if applicable to you).
-- **3 manual health-data writes** — body composition, blood pressure, hydration entries.
+Approximate sizes (upstream docs): `minimal` ~20, `workouts` ~26, `training` ~38, `activities` ~41, `health` ~53 before union / overlap / your enable+deny edits.
 
-Leaves ~124 tools registered. Add or remove entries to match your setup — e.g. keep `add_body_composition` if you use it, drop `get_courses` / `download_course_gpx` / `upload_course` / `delete_course` if you don't build GPS routes, drop the 3 gear tools (`get_gear`, `get_gear_stats`, `get_gear_activities`) if you don't rotate shoes.
+### Alternative: denylist only (no profile)
+
+If you prefer the old "register everything, then hide ~27 off-scope tools" approach, omit `GARMIN_TOOL_PROFILE` and set only:
+
+```json
+"GARMIN_DISABLED_TOOLS": "get_nutrition_daily_food_log,get_nutrition_summary_between_dates,get_nutrition_daily_meals,get_nutrition_daily_settings,set_nutrition_daily_settings,search_foods,get_custom_foods,get_custom_food_serving_units,create_custom_food,update_custom_food,delete_custom_food,log_custom_food,log_food,delete_food_log,upsert_and_log,get_earned_badges,get_adhoc_challenges,get_available_badge_challenges,get_badge_challenges,get_non_completed_badge_challenges,get_inprogress_virtual_challenges,get_pregnancy_summary,get_menstrual_data_for_date,get_menstrual_calendar_data,add_body_composition,set_blood_pressure,add_hydration_data"
+```
+
+Leaves ~130+ tools registered (159 minus those names). Add or remove entries to match your setup.
 
 ### Alternative: allowlist just the tools the coach uses
 
-For maximum context savings, `GARMIN_ENABLED_TOOLS` gives you an explicit allowlist — the coach's `.mdc` files reference roughly 50 tools. Building the list from scratch is tedious, so a good workflow is: start with the denylist above, run the coach for a few weeks, note any tool the AI mentions or tries to call that isn't in your working set, then flip to `GARMIN_ENABLED_TOOLS` once the list is stable.
+For maximum context savings, skip the profile and set `GARMIN_ENABLED_TOOLS` to an explicit list — the coach's `.mdc` files reference roughly 50 tools. Building the list from scratch is tedious, so a good workflow is: start with the profile recipe above, run the coach for a few weeks, note any tool the AI mentions or tries to call that isn't in your working set, then harden into a pure allowlist once the list is stable.
 
 ### After changing the env block
 
-Toggle the `garmin` MCP off and on under **Customize → MCPs** (or run **Developer: Reload Window**) so Cursor restarts the server with the new environment. The tool count under **MCPs** updates when the filter takes effect — that's how you confirm it worked. If it doesn't update, restart Cursor. If you see `unknown filter names` warnings on the MCP server's stderr (or in **MCP Logs**), they list tool names that didn't match anything (usually a typo — the tool got renamed upstream, or you added an extra space).
+Toggle the `garmin` MCP off and on under **Customize → MCPs** (or run **Developer: Reload Window**) so Cursor restarts the server with the new environment. The tool count under **MCPs** updates when the filter takes effect — that's how you confirm it worked. If it doesn't update, restart Cursor. If the server fails to start, check for an unknown `GARMIN_TOOL_PROFILE` name. If you see `unknown filter names` warnings on the MCP server's stderr (or in **MCP Logs**), they list tool names that didn't match anything (usually a typo — the tool got renamed upstream, or you added an extra space).
 
 ## Getting Started — Athlete Profile Setup
 
