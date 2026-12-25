@@ -29,7 +29,7 @@ See **README → [Garmin MCP: upstream updates & authentication](README.md)** (s
 
 ## Reduce MCP context size (optional)
 
-The Garmin MCP registers **159 tools** by default. Every one of those adds to the tool inventory the AI has to carry in context each turn, even when it never calls them. If you don't use Garmin's nutrition logging, gamification badges, or women's-health features, you can shrink the surface to just what this coach actually touches.
+The Garmin MCP registers **165 tools** by default. Every one of those adds to the tool inventory the AI has to carry in context each turn, even when it never calls them. If you don't use Garmin's nutrition logging, gamification badges, or women's-health features, you can shrink the surface to just what this coach actually touches.
 
 Three env vars in the `garmin` MCP block of `.cursor/mcp.json` control it:
 
@@ -75,7 +75,7 @@ If you prefer the old "register everything, then hide ~27 off-scope tools" appro
 "GARMIN_DISABLED_TOOLS": "get_nutrition_daily_food_log,get_nutrition_summary_between_dates,get_nutrition_daily_meals,get_nutrition_daily_settings,set_nutrition_daily_settings,search_foods,get_custom_foods,get_custom_food_serving_units,create_custom_food,update_custom_food,delete_custom_food,log_custom_food,log_food,delete_food_log,upsert_and_log,get_earned_badges,get_adhoc_challenges,get_available_badge_challenges,get_badge_challenges,get_non_completed_badge_challenges,get_inprogress_virtual_challenges,get_pregnancy_summary,get_menstrual_data_for_date,get_menstrual_calendar_data,add_body_composition,set_blood_pressure,add_hydration_data"
 ```
 
-Leaves ~130+ tools registered (159 minus those names). Add or remove entries to match your setup.
+Leaves ~138 tools registered (165 minus those names). Add or remove entries to match your setup.
 
 ### Alternative: allowlist just the tools the coach uses
 

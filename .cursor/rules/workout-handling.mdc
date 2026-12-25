@@ -13,17 +13,17 @@ alwaysApply: true
 Do not call any write tool until the athlete has explicitly confirmed. The full list of Garmin writes this coach may make:
 
 - **Workout library / calendar** — `upload_workout` / `upload_workouts`, `schedule_workout` / `schedule_workouts` / `schedule_week`, `reschedule_workout`, `unschedule_workout` / `unschedule_workouts`, `delete_workout` / `delete_workouts`, `push_workout_to_device`.
-- **Athlete profile** — `set_heart_rate_zones`.
+- **Athlete profile** — `set_heart_rate_zones`, `set_power_zones`.
 - **Post-run activity edits** — `set_activity_name`, `set_activity_type`, `set_activity_description`, `set_activity_event_type`, `set_perceived_effort`, `set_activity_feel`, `set_activity_exercise_sets`, `create_manual_activity`, `delete_activity` (see `running-coach.mdc` § "Post-run debrief writes" for when to offer these).
 
-Examples of valid confirmation: "yes, upload it", "go ahead", "push to Garmin", "schedule it", "move it", "unschedule it", "delete that one", "send it to my watch", "update my zones", "rename it", "log the RPE".
+Examples of valid confirmation: "yes, upload it", "go ahead", "push to Garmin", "schedule it", "move it", "unschedule it", "delete that one", "queue it for my watch", "update my zones", "update my power zones", "rename it", "log the RPE".
 
 - When presenting a new workout, end with a clear question: _"Should I upload this to Garmin Connect?"_ or _"Ready to push this to Connect?"_
 - When offering to schedule, ask: _"Should I schedule this for [date]?"_
 - When proposing to **move** a scheduled session, ask: _"Should I move [session] from [old date] to [new date]?"_ Prefer `reschedule_workout` (see Workflow).
 - When proposing to **cancel** a scheduled session, ask: _"Should I unschedule [session] from [date]?"_ (the definition stays in the library).
 - When proposing to delete a workout **definition**, ask: _"Confirm you want this deleted from your library?"_ and remind the athlete this also breaks any future calendar entries pointing at it. After chat approval, use the MCP two-step delete (below) — chat consent alone does not delete.
-- When proposing to send a library workout to the watch, ask: _"Should I send [workout] to your device?"_ (`push_workout_to_device`).
+- When proposing to send a library workout to the watch, ask: _"Should I queue [workout] for your device?"_ (`push_workout_to_device`). Tell the athlete this only **queues** the workout (same as Connect "Send to Device"); they still need to sync and check the watch.
 - When proposing a post-run edit (rename, reclassify, add notes, log RPE / feel, fix strength sets), ask: _"Should I update this in Connect?"_ and — for RPE / feel — only offer when the athlete has actually given you a rating.
 - When proposing to delete an **activity**, treat it as irreversible: show the activity summary, get explicit approval, then use the MCP two-step delete (`confirm=true`). Prefer this rarely.
 - Never assume consent from context. If the athlete says "create a workout" but doesn't explicitly say "upload it", present the workout and wait for approval before uploading.
@@ -36,6 +36,8 @@ Examples of valid confirmation: "yes, upload it", "go ahead", "push to Garmin", 
 2. After the athlete has approved in chat, call again with **`confirm=true`** to perform the delete.
 
 Do not stop after the preview and claim the delete succeeded. Do not pass `confirm=true` until chat consent is explicit.
+
+`set_power_zones` uses the same preview/`confirm=true` pattern (before/after FTP and watt floors). Chat consent still comes first. Changing FTP does **not** recalculate zone floors — pass `zone_floors` too if they should move with it.
 
 ## Reuse & Update Existing Workouts
 
@@ -72,11 +74,11 @@ Keep the Garmin Connect workout list manageable. Avoid creating new workouts whe
    | Cancel a session for this week only | `unschedule_workout(scheduled_workout_id)` | Leaves the definition in the library so it can be scheduled again later. |
    | Progress a workout (Easy60 → Easy65) when the old definition is **not** scheduled anywhere in the future | `delete_workout(old_id)` (two-step `confirm=true`) → `upload_workout(new_json)` → `schedule_workout(new_id, date)` | Only way to actually replace a definition; safe because no calendar entry points at the old id. |
    | Progress a workout when the old definition **is** scheduled on any future date, or you want to keep it around for reuse | `upload_workout(new_json)` with an updated name + `schedule_workout(new_id, date)`; leave the old definition alone | Deleting an in-use definition invalidates every future calendar entry pointing at its id. Accept the extra library entry. |
-   | Get the plan onto the watch now | After upload/schedule, optional `push_workout_to_device(workout_id)` (defaults to last-used device) | Same as Connect's "Send to Device"; useful when the athlete won't sync before the session. |
+   | Queue the plan for the watch | After upload/schedule, optional `push_workout_to_device(workout_id)` (defaults to last-used device) | Same as Connect's "Send to Device": this **queues** the workout. It does not prove the watch already has it — athlete still syncs and checks. |
 
 3. **`unschedule_workout` / `reschedule_workout` take the calendar-entry id (`scheduled_workout_id`), not the workout id.** Get it from `get_scheduled_workouts` — the field is literally `scheduled_workout_id`, distinct from `workout_id`. Passing the workout id will fail.
 
-4. **Eventual consistency:** the scheduled-workouts index is not immediate. If you just scheduled an entry in the same turn, re-call `get_scheduled_workouts` (or wait) before trying to unschedule/reschedule it — the new id may not be there yet.
+4. **Calendar-entry id after schedule:** `schedule_workout` / `schedule_workouts` / `schedule_week` now return `scheduled_workout_id` when Garmin includes one in the POST response. Use that id for a later unschedule/reschedule. If the field is missing, re-call `get_scheduled_workouts` (the index can lag) before trying to move or cancel the new entry.
 
 5. **Confirm the whole plan once, then execute.** For weekly planning, present every intended change (uploads, moves, cancellations, deletions, device pushes) in a single block and get one group approval before executing — one confirmation round-trip beats N.
 
@@ -89,7 +91,8 @@ When acting on multiple items in one turn, prefer the batch tools over N single 
 - **`reschedule_workout(scheduled_workout_id, calendar_date)`** — move one calendar entry in place (prefer over unschedule + schedule for single moves). No batch reschedule tool yet — loop with consent if several moves are needed.
 - **`unschedule_workouts([scheduled_workout_id, …])`** — clear N calendar entries in one call. Same "calendar-entry id, not workout id" rule.
 - **`delete_workouts([workout_id, …], confirm=true)`** — permanently remove N definitions after the preview/`confirm=true` gate. Same "prefer unschedule when you're only clearing the calendar" rule.
-- **`push_workout_to_device(workout_id)`** — queue a library workout for the watch (optional after schedule).
+- **`push_workout_to_device(workout_id)`** — queue a library workout for the watch (optional after schedule). Queue ≠ arrived; athlete still syncs.
+- **`validate_workout_structure(workout_id)`** — read-only lint of a stored workout (issues + step totals). Optional after a **hand-built** upload; skip for the simple builders.
 
 ## Workout-level description vs step notes
 
@@ -173,6 +176,7 @@ When hand-building, don't invent JSON from memory:
    - `workout://templates/tempo-run` — WU + single Z4 HR-zone block + CD
    - `workout://templates/strength-circuit` — WU + repeat group + CD (rare direct use — prefer `create_strength_workout` for actual strength sessions)
 3. **Overlay the running-specific target rules** from **Workout Construction Patterns** below (custom HR bpm ranges, `pace.zone` in m/s, `no.target` for strides, lap-button open steps).
+4. After a hand-built upload, optionally call `validate_workout_structure(workout_id)` and fix reported issues before scheduling.
 
 ### Batch scheduling
 

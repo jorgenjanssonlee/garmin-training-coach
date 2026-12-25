@@ -37,6 +37,8 @@ Minimise unnecessary API calls. Start broad, then fetch detail only as needed.
 
 **HR zones:** When prescribing by heart rate or generating a **weekly plan**, refresh running zone boundaries from Garmin first via `get_heart_rate_zones(sport="running")` (fall back to `sport="default"` if no running override exists), with `get_lactate_threshold` for LTHR/staleness — see `training-plans.mdc`. Do not parse `get_user_profile` for zone boundaries when the dedicated tool returned them, and do not use `athlete-profile.mdc` alone for current bpm bands.
 
+**Power zones:** When prescribing by running power, refresh **`get_power_zones(sport="running")`** first — see `training-plans.mdc` § "Running power zones". Do not use the profile FTP snapshot alone.
+
 1. **Activity list** — use `get_activities` (paginated, newest first) or `get_activities_by_date` (date range, supports activity type filter) to identify relevant activities. These already return basic metrics (distance, duration, avg HR, max HR, calories).
 2. **Activity detail** — use `get_activity` for full summary of a specific activity.
 3. **Splits & segments** — use when isolating workout structure or analysing trends within a run:
@@ -114,19 +116,19 @@ Available writes:
 - Clearly state any assumptions used to isolate work segments or classify workout type.
 - If expected data is missing, fall back gracefully: typed splits → splits → split summaries.
 
-## Available MCP Tools (Taxuspt/garmin_mcp — 159 tools + 5 workout-template resources across 17 modules)
+## Available MCP Tools (Taxuspt/garmin_mcp — 165 tools + 6 workout-template resources across 17 modules)
 
 The `garmin` MCP server provides comprehensive Garmin Connect access. Key groups, ordered by relevance to running coaching:
 
 | Category | Count | Examples |
 |---|---|---|
 | Activity Management | 23 | List (`get_activities_by_date`), detailed stats, splits (typed / raw / summaries), weather. **Post-run writes:** `set_perceived_effort`, `set_activity_feel`, `set_activity_name`, `set_activity_type`, `set_activity_event_type`, `set_activity_exercise_sets`, `create_manual_activity`, `delete_activity` (confirm-gated; see § "Post-run debrief writes" above). |
-| Activity Analysis | 5 | Deep-dive tools: `get_activity_fit_messages`, `get_activity_fit_data`, `get_power_duration_curve`, `download_activity_file`, `set_fit_download_dir`. Use for one-off analyses that need raw FIT data. |
-| Workouts | 15 | Get / upload / schedule / **`reschedule_workout`** / **unschedule** / delete (single + batch; deletes need `confirm=true`), `get_scheduled_workouts`, `get_garmin_coach_workouts` for adaptive-plan overlap, `get_workout_by_id(..., raw=True)` for round-trippable DTOs (see `workout-handling.mdc`). |
-| Workout Builders | 6 | High-level: `create_run_workout`, **`create_run_interval_workout`** (equal time-based HR intervals), `create_walk_run_workout`, `create_z2_walk_workout`, **`create_strength_workout`** (correct set-count), `schedule_week` (idempotent batch schedule). Coverage rules in `workout-handling.mdc` § "Prefer high-level builders where they fit". |
-| Workout Templates *(resources, not tools)* | 5 | `workout://templates/{simple-run,interval-running,tempo-run,strength-circuit}` scaffolds + `workout://reference/structure` canonical id tables for hand-built workouts. |
+| Activity Analysis | 6 | Deep-dive tools: `get_activity_fit_messages`, `get_activity_fit_data`, `get_activity_resampled_stream`, `get_power_duration_curve`, `download_activity_file`, `set_fit_download_dir`. Use for one-off analyses that need raw FIT data. |
+| Workouts | 16 | Get / upload / schedule / **`reschedule_workout`** / **unschedule** / delete (single + batch; deletes need `confirm=true`), `get_scheduled_workouts`, `get_garmin_coach_workouts` for adaptive-plan overlap, `get_workout_by_id(..., raw=True)` for round-trippable DTOs, optional **`validate_workout_structure`** lint after hand-built uploads (see `workout-handling.mdc`). |
+| Workout Builders | 8 | High-level: `create_run_workout`, **`create_run_interval_workout`** (equal time-based HR intervals), `create_walk_run_workout`, `create_z2_walk_workout`, **`create_strength_workout`** (correct set-count), `schedule_week` (idempotent batch schedule). Optional / off-scope for a running coach unless asked: `create_swim_workout`, `preview_cycling_workout`. Coverage rules in `workout-handling.mdc` § "Prefer high-level builders where they fit". |
+| Workout Templates *(resources, not tools)* | 6 | `workout://templates/{simple-run,interval-running,tempo-run,strength-circuit,swim-pool}` scaffolds + `workout://reference/structure` canonical id tables for hand-built workouts. |
 | Calendar Events | 1 | **`get_calendar_events`** — the only source for planned races (see `training-plans.mdc` § "Data sources"). |
-| Training & Performance | 18 | **`get_training_load_trend`** (CTL/ATL/TSB/ACWR), `get_training_load_balance` (Load Focus), **`get_running_tolerance`** + `_trend` (running-specific load model), `get_hrv_trend`, `get_vo2max_trend`, `get_acclimation`, `get_lactate_threshold`, `get_training_status`, `get_training_effect`, fitness age, hill / endurance scores. |
+| Training & Performance | 20 | **`get_training_load_trend`** (CTL/ATL/TSB/ACWR), `get_training_load_balance` (Load Focus), **`get_running_tolerance`** + `_trend` (running-specific load model), `get_hrv_trend`, **`get_vo2max_trend`** (`sport="running"`), `get_power_zones` / `set_power_zones`, `get_acclimation`, `get_lactate_threshold`, `get_training_status`, `get_training_effect`, fitness age, hill / endurance scores. |
 | Health & Wellness | 33 | **`get_morning_training_readiness`** + `get_training_readiness`. **Prefer `*_summary` variants** (`get_sleep_summary` / `_range`, `get_heart_rates_summary`, `get_stress_summary`) — ~350–500 B vs 25–50 KB for the full time-series. Includes SpO2, body battery, respiration, RHR, recovery time remaining, energy balance, multi-day stats. |
 | User Profile | 6 | **`get_heart_rate_zones` / `set_heart_rate_zones`**, `get_user_profile`, `get_userprofile_settings`, `get_full_name`, `get_unit_system` — running HR zones for current bpm targets. (`get_lactate_threshold` lives under Training.) |
 | Weight & Body Composition | 5 | Weight tracking, body fat, muscle mass. |
@@ -138,4 +140,4 @@ The `garmin` MCP server provides comprehensive Garmin Connect access. Key groups
 | Challenges & Badges *(mixed)* | 9 | **Contains running-critical tools:** `get_goals`, `get_race_predictions`, `get_personal_record`. Rest (`get_earned_badges`, `get_adhoc_challenges`, `get_available_badge_challenges`, `get_badge_challenges`, `get_non_completed_badge_challenges`, `get_inprogress_virtual_challenges`) are gamification — off-scope. |
 | Women's Health | 3 | `get_pregnancy_summary`, `get_menstrual_data_for_date`, `get_menstrual_calendar_data`. |
 
-> **Context-trim tip.** 159 tools is a lot of inventory to carry per turn. Prefer **`GARMIN_TOOL_PROFILE`** (built-in subsets) or `GARMIN_ENABLED_TOOLS` / `GARMIN_DISABLED_TOOLS` in `.cursor/mcp.json` — see **`USAGE.md` § "Reduce MCP context size (optional)"**.
+> **Context-trim tip.** 165 tools is a lot of inventory to carry per turn. Prefer **`GARMIN_TOOL_PROFILE`** (built-in subsets) or `GARMIN_ENABLED_TOOLS` / `GARMIN_DISABLED_TOOLS` in `.cursor/mcp.json` — see **`USAGE.md` § "Reduce MCP context size (optional)"**.

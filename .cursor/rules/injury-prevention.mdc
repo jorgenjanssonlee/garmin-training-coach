@@ -80,6 +80,10 @@ Sources: `get_running_tolerance(date)` for a single day; `get_running_tolerance_
 - **`load_ratio` rising steeply** → intensity is climbing faster than distance; question whether the next hard session is warranted.
 - Complements `get_training_load_trend` (which is sport-agnostic). When they disagree — e.g. TSB says "peaking" but running tolerance says "overreached" — prefer the running-specific view for running-load decisions.
 
+### VO2max trend
+
+Source: `get_vo2max_trend(start_date, end_date, sport="running")`. Always pass **`sport="running"`** for this coach — without it, a runner who also cycles could previously get the cycling series. Read **`latest_measured_date`**: Garmin carries the last value forward, so the latest number may be older than `end_date`. A flat "latest" with a stale measured date is not a new fitness gain.
+
 ### Heat / Altitude Acclimation
 
 Source: `get_acclimation(date)` — `heat_acclimation_percent` (0–100, decays without continued exposure), `heat_trend` (Garmin's label, e.g. `ACCLIMATIZED`), plus previous readings so direction of travel is visible without a second call.

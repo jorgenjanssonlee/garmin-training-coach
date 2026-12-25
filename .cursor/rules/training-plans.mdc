@@ -102,6 +102,21 @@ When presenting the plan, it helps to state briefly that targets use **Connect z
 
 **Writing zones back to Garmin (`set_heart_rate_zones`).** The upstream MCP also exposes a **write** tool that mutates the athlete's Garmin Connect zone configuration for one sport. Treat it with the same consent gate as workout uploads: never call `set_heart_rate_zones` without explicit athlete approval (e.g. _"yes, update my running zones in Garmin"_). Prefer suggesting the athlete edit zones in Connect themselves; only offer the write path when the athlete has explicitly asked the coach to re-set zones (e.g. after a threshold test result they want reflected on the watch).
 
+## Running power zones — refresh when prescribing power
+
+If the athlete uses **power-based targets** (see `athlete-profile.mdc`), do **not** trust the FTP / power snapshot in the profile alone.
+
+**Before any power-targeted workout or weekly plan that includes power:**
+
+1. **`get_power_zones(sport="running")`** — primary source for running FTP (`functionalThresholdPower`) and watt zone floors.
+2. Fall back to the profile FTP only if the tool returns nothing usable; say that the snapshot may be stale.
+
+**Writing power zones (`set_power_zones`).** Same consent gate as HR zones. Preview with default `confirm=false`, then `confirm=true` after explicit approval. Changing FTP does **not** move the watt floors — include `zone_floors` when they should change too. Prefer the athlete editing power zones in Connect unless they asked the coach to write them.
+
+## VO2max — use the running series
+
+When checking VO2max trend or refreshing the profile snapshot, call **`get_vo2max_trend(start_date, end_date, sport="running")`**. Do not rely on the default if the athlete also rides — historically the tool could return the cycling series. Use **`latest_measured_date`** to judge staleness; `latest_vo2_max` can be carried forward past the last recompute. Do not treat a carried-forward value as "measured today."
+
 ## Weekly Plan Context
 
 Weekly plans must:
@@ -112,7 +127,7 @@ Weekly plans must:
 - Consider proximity to secondary races.
 
 Before generating a weekly plan, always:
-1. **Refresh running HR zone definitions** — `get_heart_rate_zones(sport="running")` (with `sport="default"` fallback) plus `get_lactate_threshold` for staleness; see **Heart rate zones — always refresh from Garmin** above.
+1. **Refresh running HR zone definitions** — `get_heart_rate_zones(sport="running")` (with `sport="default"` fallback) plus `get_lactate_threshold` for staleness; see **Heart rate zones — always refresh from Garmin** above. If the athlete uses power targets, also refresh **`get_power_zones(sport="running")`**.
 2. Check training status and training load from Garmin.
 3. Review the last 7–14 days of actual activities.
 4. Compare planned vs actual: use `get_scheduled_workouts` for the previous week(s) alongside actual activities to see what was completed, missed, or modified. Use `get_workout_by_id` if needed to compare intended structure vs actual execution.
@@ -125,10 +140,10 @@ Before generating a weekly plan, always:
 When creating a structured workout to push to Garmin:
 
 1. **Assess readiness** — check training readiness, recent load, and recovery status before prescribing intensity.
-2. **Design the workout** — include warm-up and cool-down in every structured workout. Use the athlete's preferred WU/CD durations from their profile. **Every step has a target** (see `workout-handling.mdc`); easy WU/CD default to **custom HR** Z1 floor–Z2 ceiling in Garmin Connect when a single zone is not enough. **Use bpm from the same fresh `get_heart_rate_zones(sport="running")` pull** used for the weekly plan, not cached profile file values alone. **Workout `description` and step notes:** keep them **short and high level** in the JSON (structure + intent only); put LTHR, %LTHR, and “from Connect” explanations in chat or the plan table — not in Connect text fields (see `workout-handling.mdc`).
+2. **Design the workout** — include warm-up and cool-down in every structured workout. Use the athlete's preferred WU/CD durations from their profile. **Every step has a target** (see `workout-handling.mdc`); easy WU/CD default to **custom HR** Z1 floor–Z2 ceiling in Garmin Connect when a single zone is not enough. **Use bpm from the same fresh `get_heart_rate_zones(sport="running")` pull** used for the weekly plan, not cached profile file values alone. For power-targeted steps, use watts from a fresh `get_power_zones(sport="running")` pull. **Workout `description` and step notes:** keep them **short and high level** in the JSON (structure + intent only); put LTHR, %LTHR, and “from Connect” explanations in chat or the plan table — not in Connect text fields (see `workout-handling.mdc`).
 3. **Present for review** — show the workout structure to the athlete before uploading.
-4. **Wait for explicit confirmation** — do not call any write tool (`upload_workout(s)`, `schedule_workout(s)` / `schedule_week`, `reschedule_workout`, `unschedule_workout(s)`, `delete_workout(s)`, `push_workout_to_device`) until the athlete has explicitly approved (e.g., "yes, upload it", "go ahead", "push to Garmin"). Never assume consent. Deletes also need the MCP `confirm=true` second call after chat approval — see `workout-handling.mdc` § "Confirmation Before Any Write".
-5. **Upload** — pick the right creation tool for the workout shape. For **strength** sessions prefer `create_strength_workout` (correct set-count handling out of the box). For **equal time-based HR intervals** (threshold / VO2 / cruise reps with jog recovery) prefer `create_run_interval_workout` with `hr_min`/`hr_max` — same WU/CD `no.target` caveat as `create_run_workout`. For niche walk/run or Z2 walking sessions use `create_walk_run_workout` / `create_z2_walk_workout`. Hand-build with `upload_workout` for long+MP, strides, hill sprints, pace- or distance-based intervals, uneven structures, or any session where WU/CD need the standard custom HR Z1–Z2 band. Keep workout **names ≤ 256 chars** (Garmin silently truncates). See `workout-handling.mdc` § "Prefer high-level builders where they fit" for the full coverage matrix and § "Workout Construction Patterns" for step-target rules.
-6. **Schedule** — offer to schedule the workout on a specific date if requested. Wait for explicit confirmation before calling `schedule_workout`. For a whole week of workouts, prefer `schedule_week([{date, workout_id}, …])` — one idempotent call that skips duplicates, safer than N separate `schedule_workout`s. To **move** an already-scheduled session, prefer `reschedule_workout(scheduled_workout_id, new_date)`. Optionally offer `push_workout_to_device(workout_id)` so the watch gets the plan without waiting for a phone sync.
+4. **Wait for explicit confirmation** — do not call any write tool (`upload_workout(s)`, `schedule_workout(s)` / `schedule_week`, `reschedule_workout`, `unschedule_workout(s)`, `delete_workout(s)`, `push_workout_to_device`, `set_power_zones`) until the athlete has explicitly approved (e.g., "yes, upload it", "go ahead", "push to Garmin"). Never assume consent. Deletes and `set_power_zones` also need the MCP `confirm=true` second call after chat approval — see `workout-handling.mdc` § "Confirmation Before Any Write".
+5. **Upload** — pick the right creation tool for the workout shape. For **strength** sessions prefer `create_strength_workout` (correct set-count handling out of the box). For **equal time-based HR intervals** (threshold / VO2 / cruise reps with jog recovery) prefer `create_run_interval_workout` with `hr_min`/`hr_max` — same WU/CD `no.target` caveat as `create_run_workout`. For niche walk/run or Z2 walking sessions use `create_walk_run_workout` / `create_z2_walk_workout`. Hand-build with `upload_workout` for long+MP, strides, hill sprints, pace- or distance-based intervals, uneven structures, or any session where WU/CD need the standard custom HR Z1–Z2 band. Keep workout **names ≤ 256 chars** (Garmin silently truncates). After a **hand-built** upload, optionally lint with `validate_workout_structure(workout_id)`. See `workout-handling.mdc` § "Prefer high-level builders where they fit" for the full coverage matrix and § "Workout Construction Patterns" for step-target rules.
+6. **Schedule** — offer to schedule the workout on a specific date if requested. Wait for explicit confirmation before calling `schedule_workout`. For a whole week of workouts, prefer `schedule_week([{date, workout_id}, …])` — one idempotent call that skips duplicates, safer than N separate `schedule_workout`s. If the schedule response includes `scheduled_workout_id`, keep it for later moves/cancels. To **move** an already-scheduled session, prefer `reschedule_workout(scheduled_workout_id, new_date)`. Optionally offer `push_workout_to_device(workout_id)` to **queue** the workout for the watch; tell the athlete to sync and confirm it arrived.
 
 For detailed rules on workout structure, reuse of existing workouts, step notes, and construction patterns, see `workout-handling.mdc`.

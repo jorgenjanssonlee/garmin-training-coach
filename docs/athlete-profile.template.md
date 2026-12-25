@@ -2,7 +2,7 @@
 description: Athlete profile - personal goals, training preferences, and coaching philosophy
 globs:
 alwaysApply: true
-template_version: 2026-09-23
+template_version: 2026-12-25
 ---
 
 <!--
@@ -26,6 +26,7 @@ Merging upstream template updates into an already-customised live file:
 
 > **Template changelog** (most recent first — full history via `git log docs/athlete-profile.template.md`):
 >
+> - **2026-12-25** — Power zones / FTP refresh via `get_power_zones(sport="running")`; VO2max snapshot notes `get_vo2max_trend(..., sport="running")` and `latest_measured_date`. Operational rules live in `training-plans.mdc`.
 > - **2026-09-23** — Onboarding shortcut updated: Connect race goal times now come through `get_calendar_events` as `goal_time_seconds` (confirm rather than always ask from scratch). Full enrichment rules live in `training-plans.mdc`.
 > - **2026-09-10** — Race Calendar section retagged `AUTO + YOU` with `get_calendar_events` as the primary race source (full precedence rules live in `training-plans.mdc`). HR Zones section reduced to a snapshot-only view with a pointer to the operational refresh rules. Behaviour-rule duplication (tool priority lists, precedence blocks, Max HR handling) moved out to the rule files — this file now owns state + user-facing context only. Onboarding shortcut tip added for auto-populating races from Connect.
 
@@ -92,14 +93,14 @@ Available training days and preferred long run day can be auto-populated from `g
 
 All values below are auto-populated from Garmin. The AI should refresh these periodically — Garmin updates them dynamically from activity data when auto-detect is enabled.
 
-**Live zones vs this file:** The values below are a **last-known snapshot**. Zones in Garmin Connect and on the watch can change week to week (manual edits, sync, auto-detect threshold updates, zone-method changes). The coach re-fetches them from Garmin before every weekly plan or HR-targeted workout — see `training-plans.mdc` § "Heart rate zones — always refresh from Garmin" for the operational rule and tool priority.
+**Live zones vs this file:** The values below are a **last-known snapshot**. Zones in Garmin Connect and on the watch can change week to week (manual edits, sync, auto-detect threshold updates, zone-method changes). The coach re-fetches HR zones from Garmin before every weekly plan or HR-targeted workout — see `training-plans.mdc` § "Heart rate zones — always refresh from Garmin". For power-targeted work it re-fetches **`get_power_zones(sport="running")`** — see `training-plans.mdc` § "Running power zones". VO2max trend uses **`get_vo2max_trend(..., sport="running")`**; check `latest_measured_date` before treating the snapshot as current.
 
 - **Max HR:** `YOU` (from Garmin profile or manual entry, e.g., 185 bpm)
 - **Resting HR:** (auto, e.g., 38 bpm)
-- **VO2max:** (auto, e.g., 50)
+- **VO2max:** (auto from `get_vo2max_trend(..., sport="running")`, e.g., 50 — note `latest_measured_date`)
 - **LTHR (Lactate Threshold HR):** (auto, e.g., 162 bpm)
 - **Lactate threshold pace:** (auto, e.g., 4:41/km)
-- **FTP (running power):** (auto, e.g., 379 W)
+- **FTP (running power):** (auto from `get_power_zones(sport="running")`, e.g., 379 W)
 - **Zone method:** (auto from Garmin config, or ask athlete: %LTHR / %MaxHR / %HRR)
 - **Use HR-based targets** `YOU` for: easy runs, threshold sessions, aerobic runs, recovery runs, long runs
 - **Use pace-based targets** `YOU`for: race pace work, long and short intervals
@@ -117,7 +118,7 @@ Default zone boundaries use %LTHR, matching Garmin Connect defaults. Recommended
 | 2    | Easy      | 80–88%   | Easy/conversational, base building |
 | 1    | Warm Up   | 65–79%   | Very easy, warm-up and cool-down   |
 
-> **Note:** When LTHR or zones feel outdated, ask the AI to refresh them from Garmin. If auto-detect is enabled on your device, these update after qualifying activities. To have the coach _write_ new zones back to Connect after a threshold test, ask explicitly — the operational rules for reading and writing zones live in `training-plans.mdc`.
+> **Note:** When LTHR, HR zones, power zones / FTP, or VO2max feel outdated, ask the AI to refresh them from Garmin. If auto-detect is enabled on your device, these update after qualifying activities. To have the coach _write_ new HR or power zones back to Connect after a threshold test, ask explicitly — the operational rules live in `training-plans.mdc`.
 
 ## Recent Training Patterns `AUTO`
 
