@@ -12,7 +12,8 @@ alwaysApply: true
 
 Do not call any write tool until the athlete has explicitly confirmed. The full list of Garmin writes this coach may make:
 
-- **Workout library / calendar** — `upload_workout` / `upload_workouts`, `schedule_workout` / `schedule_workouts` / `schedule_week`, `reschedule_workout`, `unschedule_workout` / `unschedule_workouts`, `delete_workout` / `delete_workouts`, `push_workout_to_device`.
+- **Workout library / calendar** — `upload_workout` / `upload_workouts`, `update_workout`, `copy_workout`, `schedule_workout` / `schedule_workouts` / `schedule_week`, `reschedule_workout`, `unschedule_workout` / `unschedule_workouts`, `delete_workout` / `delete_workouts`, `push_workout_to_device`.
+- **Connect races / notes** — `create_calendar_event`, `update_calendar_event`, `delete_calendar_event`, `create_calendar_note`, `update_calendar_note`, `delete_calendar_note` (see `training-plans.mdc` § "Writing races and notes to Connect").
 - **Athlete profile** — `set_heart_rate_zones`, `set_power_zones`.
 - **Post-run activity edits** — `set_activity_name`, `set_activity_type`, `set_activity_description`, `set_activity_event_type`, `set_perceived_effort`, `set_activity_feel`, `set_activity_exercise_sets`, `create_manual_activity`, `delete_activity` (see `running-coach.mdc` § "Post-run debrief writes" for when to offer these).
 
@@ -22,6 +23,7 @@ Examples of valid confirmation: "yes, upload it", "go ahead", "push to Garmin", 
 - When offering to schedule, ask: _"Should I schedule this for [date]?"_
 - When proposing to **move** a scheduled session, ask: _"Should I move [session] from [old date] to [new date]?"_ Prefer `reschedule_workout` (see Workflow).
 - When proposing to **cancel** a scheduled session, ask: _"Should I unschedule [session] from [date]?"_ (the definition stays in the library).
+- When proposing to **edit** an existing library workout, ask: _"Should I update [workout] in Connect?"_ If that definition is already on future calendar dates, say that those sessions will pick up the change. If the old version must stay in the library, offer `copy_workout` first and edit the copy.
 - When proposing to delete a workout **definition**, ask: _"Confirm you want this deleted from your library?"_ and remind the athlete this also breaks any future calendar entries pointing at it. After chat approval, use the MCP two-step delete (below) — chat consent alone does not delete.
 - When proposing to send a library workout to the watch, ask: _"Should I queue [workout] for your device?"_ (`push_workout_to_device`). Tell the athlete this only **queues** the workout (same as Connect "Send to Device"); they still need to sync and check the watch.
 - When proposing a post-run edit (rename, reclassify, add notes, log RPE / feel, fix strength sets), ask: _"Should I update this in Connect?"_ and — for RPE / feel — only offer when the athlete has actually given you a rating.
@@ -30,14 +32,14 @@ Examples of valid confirmation: "yes, upload it", "go ahead", "push to Garmin", 
 
 ### MCP `confirm=true` gates (deletes)
 
-`delete_workout` / `delete_workouts` and `delete_activity` are gated in the MCP itself:
+`delete_workout` / `delete_workouts`, `delete_activity`, `delete_calendar_event`, and `delete_calendar_note` are gated in the MCP itself:
 
 1. First call with default `confirm=false` → response `status: needs_confirmation` plus a preview. **Nothing is deleted.**
 2. After the athlete has approved in chat, call again with **`confirm=true`** to perform the delete.
 
 Do not stop after the preview and claim the delete succeeded. Do not pass `confirm=true` until chat consent is explicit.
 
-`set_power_zones` uses the same preview/`confirm=true` pattern (before/after FTP and watt floors). Chat consent still comes first. Changing FTP does **not** recalculate zone floors — pass `zone_floors` too if they should move with it.
+`set_power_zones` uses the same preview/`confirm=true` pattern (before/after FTP and watt floors). Chat consent still comes first. By default, changing FTP does **not** recalculate zone floors. If the athlete wants the floors to follow the new FTP, pass **`scale_floors=true`** with the new FTP (do not also pass `zone_floors`). If they want specific watt floors, pass `zone_floors` instead.
 
 ## Reuse & Update Existing Workouts
 
@@ -45,7 +47,7 @@ Keep the Garmin Connect workout list manageable. Avoid creating new workouts whe
 
 ### When to reuse
 
-1. **Check scheduled workouts** — use `get_scheduled_workouts` for future dates. If an existing workout is _not_ scheduled for any future day, it is a candidate for reuse.
+1. **Check scheduled workouts** — use `get_scheduled_workouts` for future dates. If the tool returns an error instead of a list, do **not** treat that as "nothing scheduled"; report the error and retry or ask the athlete to check Connect. If an existing workout is _not_ scheduled for any future day, it is a candidate for in-place update.
 2. **Match by type and structure** — if the new workout is a minor variation of an existing one (e.g., Easy 60 → Easy 65, or the same threshold session with slightly different duration), prefer updating that workout over creating a new one. IF updating an existing workout, also update the name and notes to reflect the changes.
 3. **Examples:**
    - "Easy60 Aerobic Z2" from last week → update to "Easy65 Aerobic Z2" for next week. Same structure (WU → Z2 block → CD), just adjust the Z2 duration, name and notes to reflect the changes.
@@ -62,23 +64,26 @@ Keep the Garmin Connect workout list manageable. Avoid creating new workouts whe
 
 1. **Survey the current state** before writing anything:
    - `get_workouts` — workout definitions in the library.
-   - `get_scheduled_workouts(start_date, end_date)` — calendar entries for the target window.
+   - `get_scheduled_workouts(start_date, end_date)` — calendar entries for the target window. An error response is not an empty week. If the payload includes a `warning` that the list may be incomplete, say so and do not assume missing days are free.
    - `get_garmin_coach_workouts(calendar_date)` — sessions Garmin's own coach or an active adaptive training plan has already queued for that week. Flag any overlaps to the athlete before scheduling on top — Garmin Coach output and manual coach output can silently pile up on the same day. (`get_training_plan_workouts` is a legacy alias returning the same data; don't call both.)
+   - Do **not** call `schedule_training_plan` or `delete_training_plan` unless the athlete explicitly asks to put a Garmin ready-made plan on the calendar or remove one. Those tools add or clear months of sessions and can collide with this coach's plan. Adaptive Garmin Coach plans still have to be started in Connect.
 
-2. **Pick the right change pattern for the intent.** The MCP has no in-place **definition** update tool; combine primitives instead. Calendar moves do have an in-place tool:
+2. **Pick the right change pattern for the intent.** Prefer in-place tools when they exist: `update_workout` for a definition, `reschedule_workout` for a calendar move.
 
    | Intent | Right pattern | Why |
    |---|---|---|
    | Reuse an existing workout on a new date | `schedule_workout(existing_id, new_date)` | The definition is unchanged; no upload needed. |
    | Move a scheduled session to a different day | **`reschedule_workout(scheduled_workout_id, new_date)`** | In-place PUT; keeps the same calendar-entry id and avoids the duplicate risk of unschedule + schedule. Fallback: `unschedule_workout` + `schedule_workout` only if reschedule fails. |
    | Cancel a session for this week only | `unschedule_workout(scheduled_workout_id)` | Leaves the definition in the library so it can be scheduled again later. |
-   | Progress a workout (Easy60 → Easy65) when the old definition is **not** scheduled anywhere in the future | `delete_workout(old_id)` (two-step `confirm=true`) → `upload_workout(new_json)` → `schedule_workout(new_id, date)` | Only way to actually replace a definition; safe because no calendar entry points at the old id. |
-   | Progress a workout when the old definition **is** scheduled on any future date, or you want to keep it around for reuse | `upload_workout(new_json)` with an updated name + `schedule_workout(new_id, date)`; leave the old definition alone | Deleting an in-use definition invalidates every future calendar entry pointing at its id. Accept the extra library entry. |
-   | Queue the plan for the watch | After upload/schedule, optional `push_workout_to_device(workout_id)` (defaults to last-used device) | Same as Connect's "Send to Device": this **queues** the workout. It does not prove the watch already has it — athlete still syncs and checks. |
+   | Progress a workout (Easy60 → Easy65) and the old version does **not** need to stay in the library | `get_workout_by_id(id, raw=True)` → edit the full JSON (name, steps, notes) → **`update_workout(id, workout_data)`** | Replaces the definition in place. The workout id stays the same, and any existing calendar dates stay attached. Warn the athlete if future sessions already point at it. |
+   | Progress a workout but keep the old version for reuse | **`copy_workout(old_id, new_name)`** → `get_workout_by_id(copy_id, raw=True)` → `update_workout(copy_id, new_json)` → schedule the copy | Leaves the original definition and its calendar entries untouched. |
+   | Queue the plan for the watch | After upload/update/schedule, optional `push_workout_to_device(workout_id)` (defaults to last-used device) | Same as Connect's "Send to Device": this **queues** the workout. It does not prove the watch already has it — athlete still syncs and checks. |
+
+   **`update_workout` needs the complete workout**, including `workoutSegments`. Start from `get_workout_by_id(workout_id, raw=True)`; the default curated summary is not round-trippable. Same JSON rules as `upload_workout`. After an in-place edit of a hand-built workout, optionally lint with `validate_workout_structure(workout_id)`.
 
 3. **`unschedule_workout` / `reschedule_workout` take the calendar-entry id (`scheduled_workout_id`), not the workout id.** Get it from `get_scheduled_workouts` — the field is literally `scheduled_workout_id`, distinct from `workout_id`. Passing the workout id will fail.
 
-4. **Calendar-entry id after schedule:** `schedule_workout` / `schedule_workouts` / `schedule_week` now return `scheduled_workout_id` when Garmin includes one in the POST response. Use that id for a later unschedule/reschedule. If the field is missing, re-call `get_scheduled_workouts` (the index can lag) before trying to move or cancel the new entry.
+4. **Calendar-entry id after schedule:** `schedule_workout` / `schedule_workouts` / `schedule_week` now return `scheduled_workout_id` when Garmin includes one in the POST response. Use that id for a later unschedule/reschedule. If the field is missing, re-call `get_scheduled_workouts` (the index can lag) before trying to move or cancel the new entry. If the schedule response includes a **warning** that the duplicate check failed, re-read the calendar before telling the athlete the week is clean — a second entry may have been created.
 
 5. **Confirm the whole plan once, then execute.** For weekly planning, present every intended change (uploads, moves, cancellations, deletions, device pushes) in a single block and get one group approval before executing — one confirmation round-trip beats N.
 
@@ -87,6 +92,8 @@ Keep the Garmin Connect workout list manageable. Avoid creating new workouts whe
 When acting on multiple items in one turn, prefer the batch tools over N single calls:
 
 - **`upload_workouts([workout_json, …])`** — upload N new definitions in one call.
+- **`update_workout(workout_id, workout_data)`** — replace one existing definition in place. No batch update tool — loop with consent if several definitions change.
+- **`copy_workout(workout_id, name)`** — duplicate a library workout under a new name, then edit the copy if needed.
 - **`schedule_workouts([{workout_id, calendar_date}, …])`** — schedule N calendar entries. Each item can also be `{workout_data, calendar_date}` to upload-and-schedule a fresh definition in one hop, skipping the workout_id round-trip. Idempotent per entry (entries already scheduled for the same date are reported as `already_scheduled`, not duplicated). The runner-focused `schedule_week([{date, workout_id}, …])` in `workout_builders.py` is the lighter variant with the same idempotent behaviour when you don't need inline uploads.
 - **`reschedule_workout(scheduled_workout_id, calendar_date)`** — move one calendar entry in place (prefer over unschedule + schedule for single moves). No batch reschedule tool yet — loop with consent if several moves are needed.
 - **`unschedule_workouts([scheduled_workout_id, …])`** — clear N calendar entries in one call. Same "calendar-entry id, not workout id" rule.
@@ -169,14 +176,14 @@ Everything the builders don't cover — including:
 
 When hand-building, don't invent JSON from memory:
 
-1. **Read `workout://reference/structure`** — the canonical MCP resource listing valid `stepTypeId`, `endConditionKey`, `workoutTargetTypeKey`, and `sportTypeKey` values with their integer IDs. Prefer this over guessing which id maps to which key or copying from an older workout. If cloning an existing library workout, call `get_workout_by_id(id, raw=True)` — the default curated summary is not round-trippable into `upload_workout` DTO shape.
+1. **Read `workout://reference/structure`** — the canonical MCP resource listing valid `stepTypeId`, `endConditionKey`, `workoutTargetTypeKey`, and `sportTypeKey` values with their integer IDs. Prefer this over guessing which id maps to which key or copying from an older workout. If cloning or editing an existing library workout, call `get_workout_by_id(id, raw=True)` — the default curated summary is not round-trippable into `upload_workout` / `update_workout` DTO shape.
 2. **Read the closest template as a starting scaffold**, then modify:
    - `workout://templates/simple-run` — WU + run + CD (no target)
    - `workout://templates/interval-running` — WU + `RepeatGroupDTO` + CD (400 m fast + 2 min recovery, distance-based)
    - `workout://templates/tempo-run` — WU + single Z4 HR-zone block + CD
    - `workout://templates/strength-circuit` — WU + repeat group + CD (rare direct use — prefer `create_strength_workout` for actual strength sessions)
 3. **Overlay the running-specific target rules** from **Workout Construction Patterns** below (custom HR bpm ranges, `pace.zone` in m/s, `no.target` for strides, lap-button open steps).
-4. After a hand-built upload, optionally call `validate_workout_structure(workout_id)` and fix reported issues before scheduling.
+4. After a hand-built upload or `update_workout`, optionally call `validate_workout_structure(workout_id)` and fix reported issues before scheduling.
 
 ### Batch scheduling
 

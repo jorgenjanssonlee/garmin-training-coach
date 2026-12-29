@@ -116,7 +116,7 @@ Available writes:
 - Clearly state any assumptions used to isolate work segments or classify workout type.
 - If expected data is missing, fall back gracefully: typed splits → splits → split summaries.
 
-## Available MCP Tools (Taxuspt/garmin_mcp — 165 tools + 6 workout-template resources across 17 modules)
+## Available MCP Tools (Taxuspt/garmin_mcp — 185 tools + 6 workout-template resources across 18 modules)
 
 The `garmin` MCP server provides comprehensive Garmin Connect access. Key groups, ordered by relevance to running coaching:
 
@@ -124,20 +124,22 @@ The `garmin` MCP server provides comprehensive Garmin Connect access. Key groups
 |---|---|---|
 | Activity Management | 23 | List (`get_activities_by_date`), detailed stats, splits (typed / raw / summaries), weather. **Post-run writes:** `set_perceived_effort`, `set_activity_feel`, `set_activity_name`, `set_activity_type`, `set_activity_event_type`, `set_activity_exercise_sets`, `create_manual_activity`, `delete_activity` (confirm-gated; see § "Post-run debrief writes" above). |
 | Activity Analysis | 6 | Deep-dive tools: `get_activity_fit_messages`, `get_activity_fit_data`, `get_activity_resampled_stream`, `get_power_duration_curve`, `download_activity_file`, `set_fit_download_dir`. Use for one-off analyses that need raw FIT data. |
-| Workouts | 16 | Get / upload / schedule / **`reschedule_workout`** / **unschedule** / delete (single + batch; deletes need `confirm=true`), `get_scheduled_workouts`, `get_garmin_coach_workouts` for adaptive-plan overlap, `get_workout_by_id(..., raw=True)` for round-trippable DTOs, optional **`validate_workout_structure`** lint after hand-built uploads (see `workout-handling.mdc`). |
+| Workouts | 22 | Get / upload / **`update_workout`** / **`copy_workout`** / schedule / **`reschedule_workout`** / **unschedule** / delete (single + batch; deletes need `confirm=true`), `get_scheduled_workouts`, `get_garmin_coach_workouts` for adaptive-plan overlap, `get_workout_by_id(..., raw=True)` for round-trippable DTOs, optional **`validate_workout_structure`** lint after hand-built uploads or in-place edits (see `workout-handling.mdc`). Garmin ready-made plan tools (`search_training_plans`, `schedule_training_plan`, `get_training_plans`, `delete_training_plan`) are off-scope unless the athlete explicitly asks. |
 | Workout Builders | 8 | High-level: `create_run_workout`, **`create_run_interval_workout`** (equal time-based HR intervals), `create_walk_run_workout`, `create_z2_walk_workout`, **`create_strength_workout`** (correct set-count), `schedule_week` (idempotent batch schedule). Optional / off-scope for a running coach unless asked: `create_swim_workout`, `preview_cycling_workout`. Coverage rules in `workout-handling.mdc` § "Prefer high-level builders where they fit". |
 | Workout Templates *(resources, not tools)* | 6 | `workout://templates/{simple-run,interval-running,tempo-run,strength-circuit,swim-pool}` scaffolds + `workout://reference/structure` canonical id tables for hand-built workouts. |
-| Calendar Events | 1 | **`get_calendar_events`** — the only source for planned races (see `training-plans.mdc` § "Data sources"). |
+| Calendar Events | 8 | **`get_calendar_events`** (now includes `event_id` and `subscribed`) plus create / update / delete for races and notes. Reads drive periodisation; writes need consent (see `training-plans.mdc` § "Data sources" and § "Writing races and notes to Connect"). |
 | Training & Performance | 20 | **`get_training_load_trend`** (CTL/ATL/TSB/ACWR), `get_training_load_balance` (Load Focus), **`get_running_tolerance`** + `_trend` (running-specific load model), `get_hrv_trend`, **`get_vo2max_trend`** (`sport="running"`), `get_power_zones` / `set_power_zones`, `get_acclimation`, `get_lactate_threshold`, `get_training_status`, `get_training_effect`, fitness age, hill / endurance scores. |
-| Health & Wellness | 33 | **`get_morning_training_readiness`** + `get_training_readiness`. **Prefer `*_summary` variants** (`get_sleep_summary` / `_range`, `get_heart_rates_summary`, `get_stress_summary`) — ~350–500 B vs 25–50 KB for the full time-series. Includes SpO2, body battery, respiration, RHR, recovery time remaining, energy balance, multi-day stats. |
+| Health & Wellness | 34 | **`get_morning_training_readiness`** + `get_training_readiness`. **Prefer `*_summary` variants** (`get_sleep_summary` / `_range`, `get_heart_rates_summary`, `get_stress_summary`) — ~350–500 B vs 25–50 KB for the full time-series. Includes SpO2, body battery, respiration, RHR, recovery time remaining, energy balance, multi-day stats. |
 | User Profile | 6 | **`get_heart_rate_zones` / `set_heart_rate_zones`**, `get_user_profile`, `get_userprofile_settings`, `get_full_name`, `get_unit_system` — running HR zones for current bpm targets. (`get_lactate_threshold` lives under Training.) |
 | Weight & Body Composition | 5 | Weight tracking, body fat, muscle mass. |
 | Devices | 7 | Connected devices, settings, alarms, **`push_workout_to_device`** (Connect "Send to Device"). |
 | Nutrition | 15 | Food logs, meals, custom foods. Off-scope for a run coach — good candidate for the context-trim denylist / omit from `GARMIN_TOOL_PROFILE`. |
-| Courses | 5 | List / download-GPX / upload / delete GPS training courses. Useful only if the athlete builds routes in Connect. |
+| Courses | 6 | List / download-GPX / upload / delete GPS training courses, plus `set_course_privacy`. Useful only if the athlete builds routes in Connect. |
 | Gear Management | 3 | Track shoes and equipment — useful for injury correlation (rotation, mileage per pair). |
 | Data Management | 3 | Manual entries: `add_body_composition`, `set_blood_pressure`, `add_hydration_data`. |
 | Challenges & Badges *(mixed)* | 9 | **Contains running-critical tools:** `get_goals`, `get_race_predictions`, `get_personal_record`. Rest (`get_earned_badges`, `get_adhoc_challenges`, `get_available_badge_challenges`, `get_badge_challenges`, `get_non_completed_badge_challenges`, `get_inprogress_virtual_challenges`) are gamification — off-scope. |
 | Women's Health | 3 | `get_pregnancy_summary`, `get_menstrual_data_for_date`, `get_menstrual_calendar_data`. |
+| ECG | 2 | ECG App recordings. Off-scope unless the athlete asks. |
+| Jet Lag Adviser | 5 | Trips and daily light / sleep / activity guidance. Off-scope unless the athlete asks. |
 
-> **Context-trim tip.** 165 tools is a lot of inventory to carry per turn. Prefer **`GARMIN_TOOL_PROFILE`** (built-in subsets) or `GARMIN_ENABLED_TOOLS` / `GARMIN_DISABLED_TOOLS` in `.cursor/mcp.json` — see **`USAGE.md` § "Reduce MCP context size (optional)"**.
+> **Context-trim tip.** 185 tools is a lot of inventory to carry per turn. Prefer **`GARMIN_TOOL_PROFILE`** (built-in subsets) or `GARMIN_ENABLED_TOOLS` / `GARMIN_DISABLED_TOOLS` in `.cursor/mcp.json` — see **`USAGE.md` § "Reduce MCP context size (optional)"**.

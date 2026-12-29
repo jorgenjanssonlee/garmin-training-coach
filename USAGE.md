@@ -29,7 +29,7 @@ See **README → [Garmin MCP: upstream updates & authentication](README.md)** (s
 
 ## Reduce MCP context size (optional)
 
-The Garmin MCP registers **165 tools** by default. Every one of those adds to the tool inventory the AI has to carry in context each turn, even when it never calls them. If you don't use Garmin's nutrition logging, gamification badges, or women's-health features, you can shrink the surface to just what this coach actually touches.
+The Garmin MCP registers **185 tools** by default. Every one of those adds to the tool inventory the AI has to carry in context each turn, even when it never calls them. If you don't use Garmin's nutrition logging, gamification badges, or women's-health features, you can shrink the surface to just what this coach actually touches.
 
 Three env vars in the `garmin` MCP block of `.cursor/mcp.json` control it:
 
@@ -56,7 +56,7 @@ Simplest running-coach starting point — load the built-in areas this coach use
       "env": {
         "GARMIN_TOOL_PROFILE": "workouts,training,activities,health",
         "GARMIN_ENABLED_TOOLS": "reschedule_workout,push_workout_to_device,set_heart_rate_zones",
-        "GARMIN_DISABLED_TOOLS": "get_earned_badges,get_adhoc_challenges,get_available_badge_challenges,get_badge_challenges,get_non_completed_badge_challenges,get_inprogress_virtual_challenges,get_pregnancy_summary,get_menstrual_data_for_date,get_menstrual_calendar_data,add_body_composition,set_blood_pressure,add_hydration_data,add_weigh_in,add_weigh_in_with_timestamps,delete_weigh_ins,delete_course,upload_course,download_course_gpx,get_courses,get_course_details,download_activity_file,get_activity_fit_data,get_activity_fit_messages,set_fit_download_dir"
+        "GARMIN_DISABLED_TOOLS": "get_earned_badges,get_adhoc_challenges,get_available_badge_challenges,get_badge_challenges,get_non_completed_badge_challenges,get_inprogress_virtual_challenges,get_pregnancy_summary,get_menstrual_data_for_date,get_menstrual_calendar_data,add_body_composition,set_blood_pressure,add_hydration_data,add_weigh_in,add_weigh_in_with_timestamps,delete_weigh_ins,delete_course,upload_course,download_course_gpx,get_courses,get_course_details,set_course_privacy,download_activity_file,get_activity_fit_data,get_activity_fit_messages,set_fit_download_dir"
       }
     }
   }
@@ -65,7 +65,7 @@ Simplest running-coach starting point — load the built-in areas this coach use
 
 That keeps calendar / builders / readiness / load / activities / zones, adds **`reschedule_workout`**, **`push_workout_to_device`**, and **`set_heart_rate_zones`** (not yet in the built-in profiles), and drops badges, women's health, manual body/weight writes, courses, and FIT-download tools most runners never need. Keep `get_goals` / `get_race_predictions` / `get_personal_record` — they live in the training profile and are coaching-critical. Adjust the deny list if you use courses, FIT analysis, or weigh-ins.
 
-Approximate sizes (upstream docs): `minimal` ~20, `workouts` ~26, `training` ~38, `activities` ~41, `health` ~53 before union / overlap / your enable+deny edits.
+Approximate sizes (upstream docs): `minimal` ~20, `workouts` ~42, `training` ~40, `activities` ~43, `health` ~61 before union / overlap / your enable+deny edits.
 
 ### Alternative: denylist only (no profile)
 
@@ -75,7 +75,7 @@ If you prefer the old "register everything, then hide ~27 off-scope tools" appro
 "GARMIN_DISABLED_TOOLS": "get_nutrition_daily_food_log,get_nutrition_summary_between_dates,get_nutrition_daily_meals,get_nutrition_daily_settings,set_nutrition_daily_settings,search_foods,get_custom_foods,get_custom_food_serving_units,create_custom_food,update_custom_food,delete_custom_food,log_custom_food,log_food,delete_food_log,upsert_and_log,get_earned_badges,get_adhoc_challenges,get_available_badge_challenges,get_badge_challenges,get_non_completed_badge_challenges,get_inprogress_virtual_challenges,get_pregnancy_summary,get_menstrual_data_for_date,get_menstrual_calendar_data,add_body_composition,set_blood_pressure,add_hydration_data"
 ```
 
-Leaves ~138 tools registered (165 minus those names). Add or remove entries to match your setup.
+Leaves ~158 tools registered (185 minus those names). Add or remove entries to match your setup.
 
 ### Alternative: allowlist just the tools the coach uses
 

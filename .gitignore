@@ -20,3 +20,6 @@ UPSTREAM_SYNC_PLAN.md
 # first run and edited locally. Personal data (name, weight, HR, races, injury
 # history, etc.) stays out of git. See USAGE.md → "Athlete Profile Setup".
 .cursor/rules/athlete-profile.mdc
+
+# Local-only reminder: do not edit the personal coaching workspace from this repo.
+.cursor/rules/generic-coach-only.mdc

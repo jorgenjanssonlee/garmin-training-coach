@@ -2,7 +2,7 @@
 description: Athlete profile - personal goals, training preferences, and coaching philosophy
 globs:
 alwaysApply: true
-template_version: 2026-12-25
+template_version: 2026-12-29
 ---
 
 <!--
@@ -26,6 +26,7 @@ Merging upstream template updates into an already-customised live file:
 
 > **Template changelog** (most recent first — full history via `git log docs/athlete-profile.template.md`):
 >
+> - **2026-12-29** — Race Calendar tip: after consent the coach can create/update Connect races (`create_calendar_event` / `update_calendar_event`); keep A/B/C coaching labels in this file. Power-zone writes may use `scale_floors=true` when FTP and floors should move together. Operational rules live in `training-plans.mdc`.
 > - **2026-12-25** — Power zones / FTP refresh via `get_power_zones(sport="running")`; VO2max snapshot notes `get_vo2max_trend(..., sport="running")` and `latest_measured_date`. Operational rules live in `training-plans.mdc`.
 > - **2026-09-23** — Onboarding shortcut updated: Connect race goal times now come through `get_calendar_events` as `goal_time_seconds` (confirm rather than always ask from scratch). Full enrichment rules live in `training-plans.mdc`.
 > - **2026-09-10** — Race Calendar section retagged `AUTO + YOU` with `get_calendar_events` as the primary race source (full precedence rules live in `training-plans.mdc`). HR Zones section reduced to a snapshot-only view with a pointer to the operational refresh rules. Behaviour-rule duplication (tool priority lists, precedence blocks, Max HR handling) moved out to the rule files — this file now owns state + user-facing context only. Onboarding shortcut tip added for auto-populating races from Connect.
@@ -75,7 +76,7 @@ These are training races, tune-ups, or lower-priority events. The AI will fit th
 - (e.g., B — Parkrun 5K, 2026-04-04, use as threshold test)
 - (e.g., C — Local 10K, 2026-04-19, race effort but not tapered)
 
-> **Tip:** Goals and races are separate in Garmin Connect. `get_goals` returns only goals (distance targets, etc.), never race events — those come from `get_calendar_events`. Add races in Connect (Training → Calendar → Add event) when you can; that keeps them in one place and lets your watch use them too. Only use this file when Connect doesn't have the race or you want to override how the AI treats it.
+> **Tip:** Goals and races are separate in Garmin Connect. `get_goals` returns only goals (distance targets, etc.), never race events — those come from `get_calendar_events`. Prefer keeping races in Connect so the watch can use them too. After you approve it, the coach can add or update a Connect race (`create_calendar_event` / `update_calendar_event`). Use this file for races Connect does not have, and for coaching overrides (A/B/C priority, goal time, notes).
 
 > **Onboarding shortcut:** You don't have to fill this section in by hand. Ask the coach to _"pull my upcoming races from Garmin and populate my Race Calendar"_ and it will read `get_calendar_events`, auto-fill what Connect knows (name, date, distance, goal time when set in Connect, priority), confirm the Connect goal time when present (_"Connect has 55:00 — keep?"_), and only ask you for gaps (missing goal time, priority reclassification, notes). It will show you the merged draft before writing.
 
